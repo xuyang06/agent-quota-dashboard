@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Quota Dashboard — Claude Code / Codex</title>
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--card2:#1d212b;--line:#2a2f3a;--txt:#e8eaf0;--mut:#9aa3b2;--acc:#7c9cff;--acc2:#ffb86b;--good:#4ade80;--warn:#facc15;--bad:#f87171}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.55 -apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,sans-serif}
+  header{padding:20px 24px 8px;display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between}
+  h1{font-size:20px;margin:0} h2{font-size:15px;margin:22px 0 10px;color:var(--txt)} .mut{color:var(--mut)} .small{font-size:12px}
+  main{padding:0 24px 40px;max-width:1240px;margin:0 auto}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:14px}
+  .kpi,.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .kpi b{font-size:22px;display:block} .kpi span{color:var(--mut);font-size:12px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px}
+  .bar{height:10px;background:#262b36;border-radius:6px;overflow:hidden;margin:4px 0 2px}
+  .bar i{display:block;height:100%;background:var(--good);border-radius:6px}
+  .bar i.mid{background:var(--warn)} .bar i.high{background:var(--bad)} .bar i.time{background:var(--acc)}
+  .row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .pill{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--card2);border:1px solid var(--line);font-size:12px;color:var(--mut)}
+  .pill.claude{color:var(--acc)} .pill.codex{color:var(--acc2)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+  th{color:var(--mut);font-weight:600;background:var(--card2)}
+  tr:last-child td{border-bottom:none}
+  button{background:var(--acc);color:#0b0e14;border:0;border-radius:8px;padding:7px 14px;font-weight:600;cursor:pointer}
+  button.ghost{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+  button.ghost.on{background:var(--acc);color:#0b0e14}
+  input,select,textarea{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;font-size:13px}
+  form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  label{font-size:12px;color:var(--mut);display:block;margin-bottom:4px}
+  .tabs{display:flex;gap:8px;margin:10px 0} .tabs button{background:var(--card2);color:var(--mut);border:1px solid var(--line)} .tabs button.on{background:var(--acc);color:#0b0e14}
+  .cd{font-variant-numeric:tabular-nums;font-weight:700}
+  a{color:var(--acc)} .scroll{overflow-x:auto}
+  details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:12px}
+  summary{cursor:pointer;font-weight:600}
+  code{background:var(--card2);padding:1px 6px;border-radius:6px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🤖 Agent Quota Dashboard</h1>
+  <div class="mut small" id="meta">…</div></div>
+  <div>
+    <button class="ghost" id="langEn" onclick="setLang('en')">EN</button>
+    <button class="ghost" id="langZh" onclick="setLang('zh')">中文</button>
+    <button class="ghost" onclick="rescan()" id="btnRescan"></button>
+    <a href="/api/export.csv"><button class="ghost" id="btnCsv"></button></a>
+  </div>
+</header>
+<main>
+  <div class="tabs" id="rangetabs" style="margin-top:14px">
+    <button class="rgBtn ghost" data-rg="30" onclick="setRange('30')">30d</button>
+    <button class="rgBtn ghost" data-rg="90" onclick="setRange('90')">90d</button>
+    <button class="rgBtn ghost" data-rg="180" onclick="setRange('180')">180d</button>
+    <button class="rgBtn ghost" data-rg="all" onclick="setRange('all')">All</button>
+  </div>
+  <section class="kpis" id="kpis"></section>
+
+  <h2 id="hCards"></h2>
+  <div class="cards" id="cards"></div>
+  <p class="mut small" id="cardsNote"></p>
+
+  <h2 id="hChart"></h2>
+  <div class="card"><div id="chart"></div>
+  <div class="row small mut"><span>■ Claude tokens</span><span>■ Codex tokens</span><span id="chartNote"></span></div></div>
+
+  <h2 id="hWindows"></h2>
+  <div class="scroll"><table id="windows"></table></div>
+
+  <div class="tabs" id="dimtabs">
+    <button class="on" data-dim="project" id="tabProject"></button>
+    <button data-dim="model" id="tabModel"></button>
+    <button data-dim="blocks" id="tabBlocks"></button>
+    <button data-dim="sessions" id="tabSessions"></button>
+  </div>
+  <div class="scroll"><table id="dimtable"></table></div>
+
+  <h2 id="hResets"></h2>
+  <div class="scroll"><table id="resets"></table></div>
+
+  <h2 id="hSnaps"></h2>
+  <form class="grid" id="snapform">
+    <div><label id="lAccount"></label><select id="s_account"></select></div>
+    <div><label id="l5h"></label><input id="s_5h" type="number" min="0" max="100" step="0.1" placeholder="62"></div>
+    <div><label id="l5hReset"></label><input id="s_5h_reset" type="datetime-local"></div>
+    <div><label id="lWk"></label><input id="s_wk" type="number" min="0" max="100" step="0.1" placeholder="38"></div>
+    <div><label id="lWkReset"></label><input id="s_wk_reset" type="datetime-local"></div>
+    <div><label id="lNote"></label><input id="s_note"></div>
+    <div style="align-self:end"><button type="submit" id="btnSnap"></button></div>
+  </form>
+  <div class="scroll" style="margin-top:10px"><table id="snaps"></table></div>
+
+  <details><summary id="hSettings"></summary>
+    <p class="mut small" id="settingsNote"></p>
+    <div id="acct_editor"></div>
+    <button onclick="saveAccounts()" style="margin-top:10px" id="btnSaveAcct"></button>
+  </details>
+
+  <details><summary id="hRules"></summary>
+    <div class="small" id="rulesBody"></div>
+  </details>
+</main>
+<script>
+const I18N={
+en:{meta:(n,c,src)=>`Last scan ${n} · ${c} usage events parsed · sources: ${src} · read-only local logs, no auth/credential files read`,
+ rescan:'↻ Rescan',csv:'⬇ Export audit CSV',
+ k5h:'Tokens · last 5 hours',k7d:'Tokens · last 7 days',est:'est.',events:'events',apiEq:'est. API-equivalent',
+ kRange:d=>d?`Tokens · last ${d} days`:'Tokens · all time',rangeShort:d=>d?`${d}d`:'All',ratioL:d=>d?`${d}d est. cost / subscription`:'All-time est. cost / subscription',
+ subFor:d=>d?`Subscriptions · ${d} days`:'Subscriptions · all time',moUnit:'mo',
+ kSub:'Subscriptions / month',accounts:'accounts',kRatioSub:'estimated cost ÷ subscription fees',
+ hCards:'Account quota cards — 5-hour window / weekly window / reset countdowns',
+ cardsNote:'Codex official % and reset times are read automatically from the <code>rate_limits</code> snapshots inside rollout logs. Anthropic never writes subscription % to local logs, so the Claude card shows local-log windows (current 5h block + weekly usage) and only shows an official % after you enter a <code>/usage</code> snapshot below — one snapshot also teaches it your fixed weekly reset time, which it then projects forward.',
+ hChart:'Usage trend (by day)',chartNote:'Stacked tokens per day',
+ hWindows:'Summary by time window',win:['Window','Total tokens','Input','Output','Cache read','Cache write','Events','Est. cost'],
+ winNames:{'5h':'Last 5 hours','24h':'Last 24 hours','7d':'Last 7 days','30d':'Last 30 days','all':'All history'},
+ tabProject:'By project',tabModel:'By model',tabBlocks:'5-hour blocks',tabSessions:'Session audit (latest 300)',
+ thProject:['Provider','Project','Tokens','Events','Est. cost'],thModel:['Model','Tokens','Events','Est. cost'],
+ thBlocks:['Block start','Reset at','Account','Tokens','Events','Est. cost','Status'],thSessions:['Ended','Account','Project','Session','Models','Tokens','Events','Est. cost'],
+ active:'active',ended:'ended',
+ hResets:'⏰ Upcoming resets',thResets:['Reset time','Countdown','Account','Window','Used before reset'],
+ noResets:'No reset data yet — run a Codex task once or enter a snapshot.',
+ hSnaps:'📸 Official quota snapshots (enter /usage · /status results manually)',
+ lAccount:'Account',l5h:'5h used %',l5hReset:'5h reset time',lWk:'Weekly used %',lWkReset:'Weekly reset time',lNote:'Note (model / trigger)',notePh:'e.g. after the big growth_mind refactor',btnSnap:'Save snapshot',
+ thSnaps:['Time','Account','5h %','5h reset','Weekly %','Weekly reset','Note',''],del:'Delete',noSnaps:'No snapshots yet. Run /usage in Claude Code and /status in Codex, enter the % and reset times, and official quota becomes auditable over time.',
+ hSettings:'⚙️ Account settings (plan / monthly fee / profile dir)',
+ settingsNote:'Monthly fees feed the top KPI ratio. Extra profile dirs (e.g. ~/.codex-2) are auto-discovered; if one is not, set its label to the dir suffix (label codex-xxx for ~/.codex-xxx).',
+ btnSaveAcct:'Save account settings',phName:'Display name',phPlan:'Plan (Pro/Plus)',phFee:'Monthly $',phLabel:'label (log dir)',phDir:'profile dir',
+ hRules:'📖 Quota rules cheat sheet (checked Nov 2026)',
+ rules:`<p><b>Claude (Pro / Max)</b>: two windows run at once — ① a 5-hour session window starting at the window's first message, fully resetting 5 hours later; ② a weekly window resetting at a fixed weekday+time per account. Web/desktop/mobile + Claude Code share one pool. Pro = 1×, Max = 5× Pro. Check via <code>/usage</code> in Claude Code or claude.ai → Settings → Usage. Anthropic does not expose the % locally — that is why this dashboard cannot auto-read it.</p>
+ <p><b>Codex (ChatGPT Plus / Pro)</b>: Plus has both a 5-hour and a weekly window (message counts float by model, e.g. Sol ≈ 17–180 local messages / 5h); Pro currently has no 5-hour window, weekly only. Check via <code>/status</code> in the Codex CLI or chatgpt.com/codex/settings/usage. This dashboard auto-reads the latest rate_limits from rollout logs.</p>
+ <p><b>Rotation tip</b>: spend the account with the higher weekly % / earlier reset on big tasks first, and save the late-reset account's weekly quota for the second half of the week; when a 5h window fills, switch accounts and let the countdown refill it.</p>`,
+ used:'used',resetIn:'reset',fromLog:'log snapshot at ',plan:'plan',fromSnap:'manual snapshot at ',
+ official5h:'5-hour window (official)',officialWk:'Weekly window (official)',snap5h:'5-hour window (snapshot)',snapWk:'Weekly window (snapshot)',
+ live5h:'5-hour window (official · live)',liveWk:'Weekly window (official · live)',liveFrom:'live via statusLine hook · updated ',
+ scopeNote:'Official = whole account, all apps & devices, model-weighted · Local = Claude Code logs on this Mac, raw tokens — different measures, they will not match.',
+ gemDaily:'Gemini CLI daily requests',gemCap:'AI Pro cap',museWk:'Weekly limit (official)',museFrom:'reported by Muse on request · ',gemScope:'Only Gemini CLI sessions are logged locally. Gemini app and Antigravity usage are not written to local logs.',gemNone:'No Gemini CLI sessions logged on this Mac yet.',
+ officialSplit:'Official % is split per account below (the whole-dir latest snapshot does not represent a single account).',
+ local5h:'5-hour window (local logs)',localWk:'Weekly window (local logs)',blockTokens:'tokens in current block',wkTokens:'tokens in last 7 days',
+ noWeeklyReset:'not set yet — set it once below (your /usage screen shows it, e.g. "Resets Sun 9:00 PM")',
+ wkSetLabel:'Weekly reset',setBtn:'Set',
+ monthly:'Monthly',lastActive:'last active',localUsage:'Local usage',curBlock:'current 5h block',noBlock:'no active 5h block (no local usage in 5h)',
+ clusterTitle:'Multi-Auth account split (inferred from weekly-reset fingerprint)',
+ clusterNote:'Both accounts share one ~/.codex via Codex Multi-Auth and rotate per request. Each usage event carries the serving account\'s rate_limits; its weekly reset time, bucketed to the hour, is the account fingerprint used for this split. Logs contain no email, so label each account once via /status matching — labels persist.',
+ lastAct:'last active',sessions:'sessions',attrUsage:'Attributed usage',labelPh:'Account label (email / note)',save:'Save',
+ matchHint:(wd,t)=>`Match: this account's weekly reset is fixed at <b>${wd} ${t}</b>. Run /status in Codex to see the current account's email + % + reset, and fill the matching one.`,
+ byModel:d=>`By model (${d?d+'d':'all time'}) — burn rate and cost are model-driven`,
+ wd:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],resetDone:'reset',
+ blockLocal:'Local 5h block (from logs)',acctWord:'Account',passed:'passed',
+ histLine:(n,tok,cost)=>`Earlier weekly windows (same accounts, re-anchored after idle gaps): ${n} expired window(s) · ${tok} tokens in range (${cost}) — history, not extra accounts.`},
+zh:{meta:(n,c,src)=>`最后扫描 ${n} · 共解析 ${c} 条用量事件 · 数据源：${src} · 只读本地日志，不读任何 auth / 凭证文件`,
+ rescan:'↻ 重新扫描',csv:'⬇ 导出审计 CSV',
+ k5h:'最近 5 小时 tokens',k7d:'最近 7 天 tokens',est:'估算',events:'条',apiEq:'估算 API 等值',
+ kRange:d=>d?`最近 ${d} 天 tokens`:'全部历史 tokens',rangeShort:d=>d?`${d} 天`:'全部',ratioL:d=>d?`${d} 天估算/订阅比`:'全部历史估算/订阅比',
+ subFor:d=>d?`订阅 · ${d} 天合计`:'订阅 · 全部历史合计',moUnit:'个月',
+ kSub:'订阅月费合计',accounts:'个账号',kRatio:'30 天估算/月费比',kRatioSub:'估算成本 ÷ 订阅费',
+ hCards:'账号额度卡 — 5 小时窗 / 周窗 / reset 倒计时',
+ cardsNote:'Codex 的官方 % 与 reset 时间直接来自 rollout 日志里的 <code>rate_limits</code> 快照（自动读取）。Claude 官方不把订阅 % 写进本地日志，所以 Claude 卡显示的是<b>本地日志推算的窗口</b>（当前 5h block + 周用量）；官方 % 请在 Claude Code 里跑 <code>/usage</code> 后填到下方快照里 — 填一次还会教会它你的固定周 reset 时间，之后自动往后推算。',
+ hChart:'用量趋势（按天）',chartNote:'按天堆叠 tokens',
+ hWindows:'不同时间段汇总',win:['时间段','总 tokens','输入','输出','cache 读','cache 写','消息/事件数','估算成本'],
+ winNames:{'5h':'最近 5 小时','24h':'最近 24 小时','7d':'最近 7 天','30d':'最近 30 天','all':'全部历史'},
+ tabProject:'按项目',tabModel:'按模型',tabBlocks:'5 小时 blocks',tabSessions:'会话审计（最近 300）',
+ thProject:['Provider','项目','tokens','事件数','估算成本'],thModel:['模型','tokens','事件数','估算成本'],
+ thBlocks:['Block 开始','Reset 时间','账号','tokens','事件数','估算成本','状态'],thSessions:['结束时间','账号','项目','Session','模型','tokens','事件数','估算成本'],
+ active:'活跃',ended:'已结束',
+ hResets:'⏰ 即将到来的 reset',thResets:['Reset 时间','倒计时','账号','窗口','reset 前已用'],
+ noResets:'暂无 reset 数据 — 先跑一次 Codex 任务或录入一条快照。',
+ hSnaps:'📸 官方额度快照（手动录入 /usage · /status 的结果）',
+ lAccount:'账号',l5h:'5h 已用 %',l5hReset:'5h reset 时间',lWk:'周已用 %',lWkReset:'周 reset 时间',lNote:'备注（模型/触发原因）',notePh:'如 跑 growth_mind 大重构后',btnSnap:'保存快照',
+ thSnaps:['时间','账号','5h %','5h reset','周 %','周 reset','备注',''],del:'删',noSnaps:'还没有快照。在 Claude Code 跑 /usage、在 Codex 跑 /status，把 % 和 reset 时间填进来，就能跨时间审计官方额度。',
+ hSettings:'⚙️ 账号设置（套餐 / 月费 / profile 目录）',
+ settingsNote:'月费合计会进顶部 KPI。独立目录（如 ~/.codex-2）会自动发现；没发现时把 label 改成目录后缀（~/.codex-xxx → label 填 codex-xxx）。',
+ btnSaveAcct:'保存账号设置',phName:'显示名',phPlan:'套餐 Pro/Plus',phFee:'月费 $',phLabel:'label（对应日志目录）',phDir:'profile 目录',
+ hRules:'📖 额度规则速查（2026-11 核对）',
+ rules:`<p><b>Claude（Pro / Max）</b>：两个同时生效的窗 —— ① 5 小时 session 窗：从本窗第一条消息起算，满 5 小时整窗 reset；② 周窗：账号固定的星期+时间 reset。网页/桌面/手机 + Claude Code 共用同一池。Pro = 1×，Max = 5× Pro。查：Claude Code 里 <code>/usage</code> 或 claude.ai → Settings → Usage。官方 % 不落本地日志，所以本程序读不到，只能靠快照录入。</p>
+ <p><b>Codex（ChatGPT Plus / Pro）</b>：Plus 同时有 5 小时窗 + 周窗（消息量按模型浮动，如 Sol 约 17–180 条本地消息 / 5h）；Pro 目前无 5 小时窗、只看周窗。查：Codex CLI 里 <code>/status</code> 或 chatgpt.com/codex/settings/usage。本程序能从 rollout 日志自动读最近一次 rate_limits。</p>
+ <p><b>轮换建议</b>：先用「周 % 更高 / reset 更早」的号跑大任务，把 reset 晚的号的周额度留到后半周；5h 窗满了先切另一个号，等倒计时结束自动回满。</p>`,
+ used:'已用',resetIn:'reset',fromLog:'日志快照于 ',plan:'plan',fromSnap:'手动快照于 ',
+ official5h:'5 小时窗（官方）',officialWk:'周窗（官方）',snap5h:'5 小时窗（快照）',snapWk:'周窗（快照）',
+ live5h:'5 小时窗（官方 · 实时）',liveWk:'周窗（官方 · 实时）',liveFrom:'statusLine 实时 · 更新于 ',
+ scopeNote:'官方 = 全账号（所有 App 与设备）、按模型加权 · 本地 = 这台 Mac 的 Claude Code 日志、原始 tokens — 口径不同，对不上是正常的。',
+ gemDaily:'Gemini CLI 今日请求',gemCap:'AI Pro 上限',museWk:'周限额（官方）',museFrom:'由 Muse 应要求回报 · ',gemScope:'本地只有 Gemini CLI 会话有日志；Gemini App 和 Antigravity 的用量不落本地日志。',gemNone:'这台 Mac 上还没有 Gemini CLI 会话日志。',
+ officialSplit:'官方 % 按账号拆分见下方（整目录最近一次快照不代表单个号）。',
+ local5h:'5 小时窗（本地日志）',localWk:'周窗（本地日志）',blockTokens:'当前 block tokens',wkTokens:'近 7 天 tokens',
+ noWeeklyReset:'还没设置 — 在下面设置一次即可（/usage 界面上有，如 "Resets Sun 9:00 PM"）',
+ wkSetLabel:'周 reset',setBtn:'设置',
+ monthly:'月费',lastActive:'最后活动',localUsage:'本地用量',curBlock:'当前 5h block',noBlock:'当前无活跃 5h block（5 小时内无本地用量）',
+ clusterTitle:'Multi-Auth 账号拆分（按周 reset 指纹推断）',
+ clusterNote:'两个号经 Codex Multi-Auth 共用同一个 ~/.codex、按请求轮换；每条用量自带的 rate_limits 里周 reset 时间（按小时取整）是账号固定指纹，据此拆分。日志不含邮箱，标识靠 /status 对照后手动填一次，之后一直保留。',
+ lastAct:'最后活动',sessions:'个 session',attrUsage:'归属用量',labelPh:'账号标识（邮箱/备注）',save:'保存',
+ matchHint:(wd,t)=>`对照：该号周 reset 固定在<b>${wd} ${t}</b>；在 Codex 里跑 /status 看当前账号邮箱 + % 与 reset，对上号即可填。`,
+ byModel:d=>`按模型（${d?d+' 天':'全部历史'}）— 额度消耗速度和成本都由模型决定`,
+ wd:['周一','周二','周三','周四','周五','周六','周日'],resetDone:'已 reset',
+ blockLocal:'本地 5h block（日志推算）',acctWord:'账号',passed:'已过期',
+ histLine:(n,tok,cost)=>`更早的周窗（同两个账号、闲置后 reset 时间重新锚定）：${n} 个已过期窗口 · 区间内 ${tok} tokens（${cost}）— 是历史，不是多出来的账号。`}
+};
+let LANG=localStorage.getItem('aqd_lang')||'en';
+const t=()=>I18N[LANG];
+const fmtN=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(n||0);
+const fmt$=n=>'$'+(Math.round((n||0)*100)/100).toLocaleString();
+const fmtT=iso=>iso?new Date(iso).toLocaleString(LANG==='zh'?'zh-CN':'en-US',{hour12:false,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+function cdText(iso){if(!iso)return'—';let ms=new Date(iso)-Date.now();if(ms<=0)return t().resetDone;let s=Math.floor(ms/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),ss=s%60;return(d?d+(LANG==='zh'?'天 ':'d '):'')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(ss).padStart(2,'0');}
+function bar(pct,cls){pct=Math.max(0,Math.min(100,pct||0));let c=cls||(pct>=85?'high':pct>=60?'mid':'');return `<div class="bar"><i class="${c}" style="width:${pct}%"></i></div>`;}
+function rst(iso){if(!iso)return'';if(new Date(iso)>new Date())return `${t().resetIn} <span class="cd" data-cd="${iso}">${cdText(iso)}</span>`;return `${fmtT(iso)} (${t().passed})`;}
+setInterval(()=>{document.querySelectorAll('[data-cd]').forEach(el=>{el.textContent=cdText(el.dataset.cd);});},1000);
+
+let DATA=null, DIM='project';
+let RANGE=localStorage.getItem('aqd_range')||'30';
+function setRange(r){RANGE=r;localStorage.setItem('aqd_range',r);document.querySelectorAll('.rgBtn').forEach(b=>b.classList.toggle('on',b.dataset.rg===r));load();}
+function setLang(l){LANG=l;localStorage.setItem('aqd_lang',l);applyStatic();if(DATA){renderAll();}}
+function applyStatic(){
+  const T=t();
+  document.getElementById('langEn').classList.toggle('on',LANG==='en');
+  document.getElementById('langZh').classList.toggle('on',LANG==='zh');
+  document.getElementById('btnRescan').textContent=T.rescan;
+  document.getElementById('btnCsv').textContent=T.csv;
+  ['hCards','hChart','hWindows','hResets','hSnaps','hSettings','hRules'].forEach(id=>document.getElementById(id).textContent=T[id]);
+  document.getElementById('cardsNote').innerHTML=T.cardsNote;
+  document.getElementById('chartNote').textContent=T.chartNote;
+  document.getElementById('tabProject').textContent=T.tabProject;
+  document.getElementById('tabModel').textContent=T.tabModel;
+  document.getElementById('tabBlocks').textContent=T.tabBlocks;
+  document.getElementById('tabSessions').textContent=T.tabSessions;
+  ['lAccount','l5h','l5hReset','lWk','lWkReset','lNote'].forEach(id=>document.getElementById(id).textContent=T[id]);
+  document.getElementById('s_note').placeholder=T.notePh;
+  document.getElementById('btnSnap').textContent=T.btnSnap;
+  document.getElementById('settingsNote').textContent=T.settingsNote;
+  document.getElementById('btnSaveAcct').textContent=T.btnSaveAcct;
+  document.getElementById('rulesBody').innerHTML=T.rules;
+}
+async function load(){
+  const r=await fetch('/api/summary?days='+RANGE); DATA=await r.json();
+  document.getElementById('meta').textContent=t().meta(fmtT(DATA.now),DATA.event_count.toLocaleString(),DATA.homes.map(h=>h.path.replace(/^\/Users\/[^/]+/,'~')).join(' · '));
+  renderAll();
+}
+function renderAll(){renderKpis();renderCards();renderChart();renderWindows();renderDim(DIM);renderResets();renderSnaps();renderAcctEditor();}
+async function rescan(){await fetch('/api/rescan',{method:'POST'});load();}
+async function post(url,body){await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+
+function renderKpis(){
+  const T=t(), w=DATA.windows;
+  // subscription cost over the SAME span as the usage range:
+  // monthly total x months in range (30d = 1 month; All = data span)
+  const months=DATA.range_days?DATA.range_days/30:(DATA.daily_series||[]).length/30;
+  const subRange=DATA.monthly_subscription_total*months;
+  const moTxt=(months%1===0?months:months.toFixed(1))+' '+T.moUnit;
+  document.getElementById('kpis').innerHTML=[
+    [T.k5h,fmtN(w['5h'].tokens),fmt$(w['5h'].cost)+' '+T.est+' · '+w['5h'].messages+' '+T.events],
+    [T.k7d,fmtN(w['7d'].tokens),fmt$(w['7d'].cost)+' '+T.est],
+    [T.kRange(DATA.range_days),fmtN(w['range'].tokens),fmt$(w['range'].cost)+' '+T.apiEq],
+    [T.subFor(DATA.range_days),fmt$(subRange),fmt$(DATA.monthly_subscription_total)+'/'+T.moUnit+' × '+moTxt+' · '+(DATA.registry||DATA.accounts).length+' '+T.accounts],
+    [T.ratioL(DATA.range_days),subRange?((w['range'].cost/subRange).toFixed(1)+'×'):'—',T.kRatioSub],
+  ].map(x=>`<div class="kpi"><span>${x[0]}</span><b>${x[1]}</b><span>${x[2]}</span></div>`).join('');
+}
+
+function quotaRows(card){
+  const T=t(); let rows=[];
+  const mu=card.muse_usage;
+  if(mu){
+    rows.push([T.museWk,mu.used_pct,mu.weekly_reset||null]);
+    rows.push(['_src',T.museFrom+fmtT(mu.ts)]);
+    return rows;
+  }
+  const cl=card.claude_rate_limits;
+  if(cl){
+    if(cl.five_hour)rows.push([T.live5h,cl.five_hour.used_percentage,cl.five_hour.resets_at||null]);
+    if(cl.seven_day)rows.push([T.liveWk,cl.seven_day.used_percentage,cl.seven_day.resets_at||null]);
+    if(cl.five_hour||cl.seven_day){rows.push(['_src',T.liveFrom+fmtT(cl.ts)]);rows.push(['_src',T.scopeNote]);}
+  }
+  const rl=card.codex_rate_limits;
+  if(rl&&rl.data){
+    const d=rl.data, p=d.primary, s=d.secondary;
+    if(p)rows.push([T.official5h,p.used_percent,p.resets_at?new Date(p.resets_at*1000).toISOString():null]);
+    if(s)rows.push([T.officialWk,s.used_percent,s.resets_at?new Date(s.resets_at*1000).toISOString():null]);
+    rows.push(['_src',T.fromLog+fmtT(rl.ts)+(rl.plan_type?' · plan: '+rl.plan_type:'')]);
+  }
+  const sn=card.latest_snapshot;
+  if(sn){
+    if(sn.five_hour_pct!==''&&sn.five_hour_pct!=null)rows.push([T.snap5h,+sn.five_hour_pct,sn.five_hour_reset||null]);
+    if(sn.weekly_pct!==''&&sn.weekly_pct!=null)rows.push([T.snapWk,+sn.weekly_pct,sn.weekly_reset||null]);
+    rows.push(['_src',T.fromSnap+fmtT(sn.ts)+(sn.note?' · '+sn.note:'')]);
+  }
+  return rows;
+}
+function claudeLocalRows(c){
+  const T=t(); let h=''; const b=c.current_block;
+  if(b){
+    const el=Math.max(0,Math.min(100,(Date.now()-new Date(b.start))/(new Date(b.end)-new Date(b.start))*100));
+    h+=`<div class="row small"><span>${T.local5h}</span><span><b>${fmtN(b.tokens)}</b> ${T.blockTokens} · ${T.resetIn} <span class="cd" data-cd="${b.end}">${cdText(b.end)}</span></span></div>${bar(el,'time')}`;
+  }
+  const nr=c.next_weekly_reset;
+  h+=`<div class="row small"><span>${T.localWk}</span><span><b>${fmtN(c.usage_7d.tokens)}</b> ${T.wkTokens} · ${nr?`${T.resetIn} <span class="cd" data-cd="${nr}">${cdText(nr)}</span>（${fmtT(nr)}）`:T.noWeeklyReset}</span></div>`;
+  if(nr){
+    const start=new Date(nr)-7*864e5, el=Math.max(0,Math.min(100,(Date.now()-start)/(7*864e5)*100));
+    h+=bar(el,'time');
+  }
+  if(!c.claude_rate_limits){
+  const ws=c.weekly_reset_setting;
+  let preWd=ws?ws.weekday:null, preTm=ws?String(ws.hh).padStart(2,'0')+':'+String(ws.mm).padStart(2,'0'):'';
+  if(preWd==null&&nr){const d=new Date(nr);preWd=(d.getDay()+6)%7;preTm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+  const wdOpts=T.wd.map((w,i)=>`<option value="${i}"${i===preWd?' selected':''}>${w}</option>`).join('');
+  h+=`<div class="row small" style="margin-top:4px"><span class="mut">${T.wkSetLabel}:</span><span><select class="wkWd" data-account="${c.label}">${wdOpts}</select> <input type="time" class="wkTm" data-account="${c.label}" value="${preTm}" style="width:110px"> <button class="wkSetBtn" data-account="${c.label}">${T.setBtn}</button></span></div>`;
+  }
+  if(c.daily_7d&&c.daily_7d.length){
+    const mx=Math.max(...c.daily_7d.map(d=>d.tokens),1);
+    const cols=c.daily_7d.map(d=>{
+      const dt=new Date(d.date+'T12:00:00');
+      const wd=T.wd[(dt.getDay()+6)%7];
+      const hpct=Math.max(3,Math.round(d.tokens/mx*100));
+      return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px">
+        <div style="height:44px;display:flex;align-items:flex-end;width:100%;justify-content:center">
+          <div title="${d.date} · ${fmtN(d.tokens)} tokens" style="width:62%;height:${hpct}%;background:var(--acc);border-radius:3px 3px 0 0"></div>
+        </div>
+        <span class="mut" style="font-size:10px">${wd}</span>
+        <span style="font-size:10px">${d.tokens?fmtN(d.tokens):'0'}</span></div>`;}).join('');
+    h+=`<div style="display:flex;gap:4px;margin-top:6px">${cols}</div>`;
+  }
+  return h;
+}
+function clusterHtml(c){
+  if((!c.clusters||!c.clusters.length)&&!c.clusters_history)return'';
+  const T=t();
+  let h=`<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">${c.clusters&&c.clusters.length?`<b class="small">${T.clusterTitle}</b>`:''}`;
+  c.clusters.forEach(cl=>{
+    const L=cl.latest||{};
+    const pr=L.p_reset?new Date(L.p_reset*1000).toISOString():null;
+    const sr=L.s_reset?new Date(L.s_reset*1000).toISOString():null;
+    const disp=cl.label?`${cl.label} (${T.acctWord} ${cl.alias})`:`${T.acctWord} ${cl.alias}`;
+    const wp=cl.weekly_reset_parts;
+    const wdT=wp?T.wd[wp.weekday]:'—', tm=wp?String(wp.hh).padStart(2,'0')+':'+String(wp.mm).padStart(2,'0'):'';
+    h+=`<div style="margin-top:8px;background:var(--card2);border-radius:8px;padding:8px 10px">
+      <div class="row small"><b>${disp}</b><span class="mut">${T.lastAct} ${fmtT(cl.last_activity)} · ${cl.sessions} ${T.sessions}</span></div>
+      ${L.p_pct!=null?`<div class="row small"><span>5h</span><span><b>${L.p_pct}%</b>${pr?` · ${rst(pr)}`:''}</span></div>${bar(L.p_pct)}`:''}
+      ${L.s_pct!=null?`<div class="row small"><span>${LANG==='zh'?'周窗':'Weekly'}</span><span><b>${L.s_pct}%</b>${sr?` · ${rst(sr)} (${fmtT(sr)})`:''}</span></div>${bar(L.s_pct)}`:''}
+      <div class="mut small">${T.attrUsage}: 7d ${fmtN(cl.usage_7d.tokens)} tokens · ${T.rangeShort(DATA.range_days)} ${fmtN(cl.usage_range.tokens)} tokens (${fmt$(cl.usage_range.cost)})</div>
+      <div class="row small" style="margin-top:4px"><span class="mut">${T.labelPh}:</span><span><input class="lblInp" data-home="${c.label}" data-cluster="${cl.cluster}" value="${cl.label||''}" placeholder="name@gmail.com" style="width:170px"><button class="lblBtn" data-home="${c.label}" data-cluster="${cl.cluster}">${T.save}</button></span></div>
+      <div class="mut small">${T.matchHint(wdT,tm)}</div>
+    </div>`;});
+  h+=`<div class="mut small" style="margin-top:6px">${T.clusterNote}</div>`;
+  if(c.clusters_history){const H=c.clusters_history;h+=`<div class="mut small" style="margin-top:4px">${T.histLine(H.epochs,fmtN(H.usage_range.tokens),fmt$(H.usage_range.cost))}</div>`;}
+  h+='</div>';
+  return h;
+}
+function bindWeeklyReset(){
+  document.querySelectorAll('.wkSetBtn').forEach(b=>b.onclick=async()=>{
+    const acct=b.dataset.account;
+    const wd=document.querySelector(`.wkWd[data-account="${acct}"]`).value;
+    const tm=document.querySelector(`.wkTm[data-account="${acct}"]`).value||'00:00';
+    const [hh,mm]=tm.split(':').map(Number);
+    await post('/api/weekly-reset',{account:acct,weekday:+wd,hh:hh||0,mm:mm||0});
+    load();
+  });
+}
+function bindClusterLabels(){
+  document.querySelectorAll('.lblBtn').forEach(b=>b.onclick=async()=>{
+    const inp=document.querySelector(`.lblInp[data-cluster="${b.dataset.cluster}"]`);
+    await post('/api/cluster-label',{home:b.dataset.home,cluster:b.dataset.cluster,label:inp.value});
+    load();
+  });
+}
+function geminiHtml(c){
+  if(c.provider!=='gemini'||!c.gemini_quota)return'';
+  const T=t(), g=c.gemini_quota, pct=Math.min(100,Math.round(g.today_requests/g.daily_cap*100));
+  let h=`<div class="row small"><span>${T.gemDaily}</span><span><b>${fmtN(g.today_requests)}</b> / ${fmtN(g.daily_cap)} · ${T.gemCap}</span></div>${bar(pct)}`;
+  if(!g.sessions_total)h+=`<div class="mut small">${T.gemNone}</div>`;
+  h+=`<div class="mut small">${T.gemScope}</div>`;
+  return h;
+}
+function modelRows(c){
+  if(!c.by_model_range||!c.by_model_range.length)return'';
+  const rows=c.by_model_range.slice(0,5).map(m=>`<div class="row small"><span>${m.model}</span><span>${fmtN(m.tokens)} tokens · ${m.share_pct}% · ${fmt$(m.cost)}</span></div>`).join('');
+  return `<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><b class="small">${t().byModel(DATA.range_days)}</b>${rows}</div>`;
+}
+function renderCards(){
+  const T=t();
+  document.getElementById('cards').innerHTML=DATA.accounts.map(c=>{
+    const q=quotaRows(c); let qhtml='';
+    const hasClusters=c.clusters&&c.clusters.length;
+    if(hasClusters){qhtml=`<div class="mut small">${T.officialSplit}</div>`;}
+    q.forEach(r=>{
+      if(hasClusters)return;
+      if(r[0]==='_src'){qhtml+=`<div class="mut small">${r[1]}</div>`;return;}
+      qhtml+=`<div class="row small"><span>${r[0]}</span><span><b>${r[1]}%</b> ${T.used}${r[2]?` · ${rst(r[2])} (${fmtT(r[2])})`:''}</span></div>${bar(r[1])}`;
+    });
+    if(c.provider==='claude'&&!hasClusters)qhtml+=claudeLocalRows(c);
+    qhtml+=clusterHtml(c);
+    qhtml+=geminiHtml(c);
+    qhtml+=modelRows(c);
+    const b=c.current_block;
+    return `<div class="card">
+      <div class="row"><b>${c.name||c.label}</b><span class="pill ${c.provider}">${{claude:'Claude Code',codex:'Codex',gemini:'Gemini CLI',muse:'Muse'}[c.provider]||c.provider} · ${c.plan||''}</span></div>
+      <div class="mut small">${c.profile_dir||''} · ${T.monthly} ${fmt$(c.monthly_usd)} · ${T.lastActive} ${fmtT(c.last_activity)}</div>
+      <div style="margin-top:8px">${qhtml}</div>
+      ${c.provider==='muse'?'':`<div class="small" style="margin-top:8px">
+        ${T.localUsage}: 5h <b>${fmtN(c.usage_5h.tokens)}</b> tokens (${fmt$(c.usage_5h.cost)}) · 7d <b>${fmtN(c.usage_7d.tokens)}</b> · ${T.rangeShort(DATA.range_days)} <b>${fmtN(c.usage_range.tokens)}</b> (${fmt$(c.usage_range.cost)})<br>
+        ${b?`${T.curBlock}: ${fmtT(b.start)} → ${fmtT(b.end)}, ${fmtN(b.tokens)} tokens, ${T.resetIn} <span class="cd" data-cd="${b.end}">${cdText(b.end)}</span>`:T.noBlock}
+      </div>`}</div>`;
+  }).join('');
+  bindClusterLabels();
+  bindWeeklyReset();
+}
+
+function renderChart(){
+  const s=DATA.daily_series, max=Math.max(...s.map(d=>d.claude+d.codex+(d.gemini||0)),1);
+  const W=1120,H=180,bw=W/s.length;
+  let rects=s.map((d,i)=>{const hc=d.claude/max*(H-24), hx=d.codex/max*(H-24), hg=(d.gemini||0)/max*(H-24);
+    return `<rect x="${i*bw+2}" y="${H-20-hc}" width="${bw-4}" height="${hc}" fill="#7c9cff"><title>${d.date} Claude ${fmtN(d.claude)}</title></rect>
+            <rect x="${i*bw+2}" y="${H-20-hc-hx}" width="${bw-4}" height="${hx}" fill="#ffb86b"><title>${d.date} Codex ${fmtN(d.codex)}</title></rect>
+            <rect x="${i*bw+2}" y="${H-20-hc-hx-hg}" width="${bw-4}" height="${hg}" fill="#7ddba3"><title>${d.date} Gemini ${fmtN(d.gemini||0)}</title></rect>
+            <text x="${i*bw+bw/2}" y="${H-4}" fill="#9aa3b2" font-size="9" text-anchor="middle">${d.date.slice(5)}</text>`;}).join('');
+  document.getElementById('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%">${rects}</svg>`;
+}
+
+function renderWindows(){
+  const T=t(), w=DATA.windows, rows=['5h','24h','7d','30d','all'];
+  document.getElementById('windows').innerHTML='<tr>'+T.win.map(x=>`<th>${x}</th>`).join('')+'</tr>'+
+    rows.map(k=>{const x=w[k];return `<tr><td>${T.winNames[k]}</td><td><b>${fmtN(x.tokens)}</b></td><td>${fmtN(x.input)}</td><td>${fmtN(x.output)}</td><td>${fmtN(x.cache_read)}</td><td>${fmtN(x.cache_write)}</td><td>${x.messages}</td><td>${fmt$(x.cost)}</td></tr>`;}).join('');
+}
+
+function renderDim(dim){
+  DIM=dim; const T=t();
+  document.querySelectorAll('#dimtabs button').forEach(b=>b.classList.toggle('on',b.dataset.dim===dim));
+  const tb=document.getElementById('dimtable');
+  if(dim==='project')tb.innerHTML='<tr>'+T.thProject.map(x=>`<th>${x}</th>`).join('')+'</tr>'+DATA.by_project.map(p=>`<tr><td><span class="pill ${p.provider}">${p.provider}</span></td><td>${p.project}</td><td>${fmtN(p.tokens)}</td><td>${p.messages}</td><td>${fmt$(p.cost)}</td></tr>`).join('');
+  if(dim==='model')tb.innerHTML='<tr>'+T.thModel.map(x=>`<th>${x}</th>`).join('')+'</tr>'+DATA.by_model.map(p=>`<tr><td>${p.model}</td><td>${fmtN(p.tokens)}</td><td>${p.messages}</td><td>${fmt$(p.cost)}</td></tr>`).join('');
+  if(dim==='blocks')tb.innerHTML='<tr>'+T.thBlocks.map(x=>`<th>${x}</th>`).join('')+'</tr>'+DATA.blocks.map(b=>`<tr><td>${fmtT(b.start)}</td><td>${fmtT(b.end)}</td><td>${b.account}</td><td>${fmtN(b.tokens)}</td><td>${b.messages}</td><td>${fmt$(b.cost)}</td><td>${b.active?`${T.active} · <span class="cd" data-cd="${b.end}">${cdText(b.end)}</span>`:T.ended}</td></tr>`).join('');
+  if(dim==='sessions')tb.innerHTML='<tr>'+T.thSessions.map(x=>`<th>${x}</th>`).join('')+'</tr>'+DATA.sessions.map(s=>`<tr><td>${fmtT(s.end)}</td><td>${s.account}</td><td>${s.project}</td><td class="small mut">${String(s.session).slice(0,8)}…</td><td class="small">${s.models.join(', ')}</td><td>${fmtN(s.tokens)}</td><td>${s.messages}</td><td>${fmt$(s.cost)}</td></tr>`).join('');
+}
+document.getElementById('dimtabs').addEventListener('click',e=>{if(e.target.dataset.dim)renderDim(e.target.dataset.dim);});
+
+function renderResets(){
+  const T=t(); let rows=[];
+  DATA.accounts.forEach(c=>{
+    if(c.clusters&&c.clusters.length){c.clusters.forEach(cl=>{const L=cl.latest||{};
+      const cnm=cl.label?`${cl.label} (${T.acctWord} ${cl.alias})`:`${T.acctWord} ${cl.alias}`;
+      if(L.p_reset)rows.push([new Date(L.p_reset*1000).toISOString(),(c.name||c.label)+' · '+cnm,T.official5h,L.p_pct]);
+      if(L.s_reset)rows.push([new Date(L.s_reset*1000).toISOString(),(c.name||c.label)+' · '+cnm,T.officialWk,L.s_pct]);});}
+    else quotaRows(c).forEach(r=>{if(r[0]!=='_src'&&r[2])rows.push([r[2],c.name||c.label,r[0],r[1]]);});
+    if(c.provider==='claude'&&c.next_weekly_reset)rows.push([c.next_weekly_reset,c.name||c.label,T.officialWk,null]);
+    if(c.current_block)rows.push([c.current_block.end,c.name||c.label,T.blockLocal,null]);});
+  rows.sort((a,b)=>new Date(a[0])-new Date(b[0]));
+  document.getElementById('resets').innerHTML='<tr>'+T.thResets.map(x=>`<th>${x}</th>`).join('')+'</tr>'+
+    (rows.length?rows.map(r=>`<tr><td>${fmtT(r[0])}</td><td><span class="cd" data-cd="${r[0]}">${cdText(r[0])}</span></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]==null?'—':r[3]+'%'}</td></tr>`).join(''):`<tr><td colspan="5" class="mut">${T.noResets}</td></tr>`);
+}
+
+function renderSnaps(){
+  const T=t();
+  const sel=document.getElementById('s_account');
+  sel.innerHTML=(DATA.registry||DATA.accounts).map(a=>`<option value="${a.label}">${a.name||a.label} (${a.label})</option>`).join('');
+  document.getElementById('snaps').innerHTML='<tr>'+T.thSnaps.map(x=>`<th>${x}</th>`).join('')+'</tr>'+
+    (DATA.snapshots.length?DATA.snapshots.map(s=>`<tr><td>${fmtT(s.ts)}</td><td>${s.account_label||s.account||''}</td><td>${s.five_hour_pct??''}</td><td>${fmtT(s.five_hour_reset)}</td><td>${s.weekly_pct??''}</td><td>${fmtT(s.weekly_reset)}</td><td>${s.note||''}</td><td><button class="ghost" onclick="delSnap('${s.ts}')">${T.del}</button></td></tr>`).join(''):`<tr><td colspan="8" class="mut">${T.noSnaps}</td></tr>`);
+}
+async function delSnap(ts){await post('/api/snapshots/delete',{ts});load();}
+document.getElementById('snapform').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const v=id=>document.getElementById(id).value;
+  const body={account_label:v('s_account'),five_hour_pct:v('s_5h')===''?null:+v('s_5h'),five_hour_reset:v('s_5h_reset')?new Date(v('s_5h_reset')).toISOString():null,weekly_pct:v('s_wk')===''?null:+v('s_wk'),weekly_reset:v('s_wk_reset')?new Date(v('s_wk_reset')).toISOString():null,note:v('s_note')};
+  await post('/api/snapshots',body);
+  e.target.reset(); load();
+});
+
+function renderAcctEditor(){
+  const T=t();
+  document.getElementById('acct_editor').innerHTML=(DATA.registry||DATA.accounts).map((a,i)=>`
+   <div class="row" style="margin-top:8px;gap:6px">
+     <input value="${a.name||''}" data-i="${i}" data-k="name" placeholder="${T.phName}" style="flex:2">
+     <input value="${a.plan||''}" data-i="${i}" data-k="plan" placeholder="${T.phPlan}" style="flex:1">
+     <input value="${a.monthly_usd??0}" data-i="${i}" data-k="monthly_usd" type="number" step="0.01" placeholder="${T.phFee}" style="flex:1">
+     <input value="${a.label||''}" data-i="${i}" data-k="label" placeholder="${T.phLabel}" style="flex:1">
+     <input value="${a.profile_dir||''}" data-i="${i}" data-k="profile_dir" placeholder="${T.phDir}" style="flex:2">
+   </div>`).join('');
+}
+async function saveAccounts(){
+  const accounts=(DATA.registry||DATA.accounts).map(a=>({...a}));
+  document.querySelectorAll('#acct_editor input').forEach(inp=>{
+    let val=inp.value; if(inp.dataset.k==='monthly_usd')val=+val||0;
+    accounts[+inp.dataset.i][inp.dataset.k]=val;});
+  await post('/api/accounts',{accounts});
+  load();
+}
+applyStatic();
+document.querySelectorAll('.rgBtn').forEach(b=>b.classList.toggle('on',b.dataset.rg===RANGE));
+load();
+</script>
+</body>
+</html>
