@@ -2,7 +2,7 @@
 
 A zero-dependency, local-only dashboard for auditing your AI coding-agent
 subscriptions — **Claude Code (Claude Pro/Max), Codex (ChatGPT Plus/Pro),
-Gemini CLI (Google AI Pro), and Muse** — in one page: how much of each
+Antigravity / agy (Google AI Pro), and Muse** — in one page: how much of each
 5-hour / weekly window you have used, when every window resets, what each
 model actually burned, and what the usage would cost at API list prices.
 
@@ -11,7 +11,7 @@ touches the network, and **never reads any credential file**
 (`auth.json`, `.credentials.json`, keychains are all off-limits by design).
 
 > 中文摘要：本地运行的 AI 编程助手额度审计面板。汇总 Claude Code / Codex /
-> Gemini CLI / Muse 的 5 小时窗与周窗用量、reset 倒计时、按模型版本的
+> Antigravity / Muse 的额度说明、reset 倒计时、按模型版本的
 > 成本估算。零依赖、只读本地日志、不联网、不读凭证。界面支持 EN / 中文切换。
 
 ## Quick start
@@ -30,7 +30,7 @@ standard library — no `pip install`, no build step.
 |---|---|
 | `~/.claude/projects/**/*.jsonl` | Per-message tokens (input / output / cache read / cache write), model, project, session |
 | `~/.codex/sessions/**/*.jsonl` | Token events **plus the official `rate_limits` snapshots** Codex embeds (5h / weekly % and reset times), and the model from `turn_context` records |
-| `~/.gemini/tmp/*/chats/*.json` | Gemini CLI sessions with per-message token counts |
+| `~/.gemini/tmp/*/chats/*.json` | Legacy Gemini CLI sessions only (API-key/enterprise track) with per-message token counts — NOT AI Pro Antigravity (agy) usage, which writes no local usage log |
 | `~/.claude-*`, `~/.codex-*` sibling dirs | Additional profiles, auto-discovered |
 | `data/claude_rate_limits.json` | Live official Claude limits, if you install the statusLine capture (below) |
 | `data/muse_usage.json` | Muse usage snapshot (dropped in by Muse itself — see below) |
@@ -69,10 +69,15 @@ about which numbers are official and which are derived:
   2. A one-time weekday + time setting on the card (Claude weekly resets
      happen on a fixed weekday/time per account).
   3. Manual `/usage` snapshots entered in the UI.
-- **Gemini CLI** quota is a daily *request* cap (Google AI Pro: 1,500/day;
-  free Google sign-in: 1,000; Ultra: 2,000). The card shows today's logged
-  request count against the cap. Gemini app / Antigravity usage is not
-  written to local logs and is therefore out of scope.
+- **Google AI Pro coding is Antigravity (agy CLI + IDE), not Gemini CLI.**
+  Since 2026-06-18 Gemini CLI (and the Code Assist IDE extensions) no longer
+  serve free / AI Pro / Ultra personal logins; Gemini CLI remains only for
+  Code Assist Standard/Enterprise licences and paid API keys. Antigravity
+  quota is compute-based — it refreshes every 5 hours up to a weekly limit,
+  with no published daily request cap (the old 1,500/day figure was the
+  pre-cutoff Gemini CLI cap). Antigravity usage is not written to local
+  logs, so the Google card is entitlement-only; any `~/.gemini/tmp` tokens
+  shown are legacy Gemini CLI logs, not agy usage.
 - **Muse** (Meta's assistant) has no local presence at all. Muse itself
   can report its weekly-limit % and reset; when it does, it drops a
   snapshot into `data/muse_usage.json` and the dashboard renders a card.
@@ -102,7 +107,7 @@ labels persist in `data/cluster_labels.json`.
 - **Per-model-version pricing.** Every event is priced by its own model
   version at official list prices (tables at the top of `server.py`):
   e.g. Opus vs Sonnet vs Haiku tiers, GPT flagship vs mini tiers, Gemini
-  Pro vs Flash. Claude cache writes are split into 5-minute / 1-hour
+  Pro vs Flash (legacy CLI logs). Claude cache writes are split into 5-minute / 1-hour
   rates when the logs carry the split; OpenAI cached tokens are deducted
   from input before pricing (they are already included in `input_tokens`)
   to avoid double counting. Estimates only — not a bill.
@@ -139,7 +144,7 @@ python3 audit.py
   message) **and** a weekly window (fixed weekday/time per account) apply
   together; web, desktop, and Claude Code share one pool.
 - Codex Plus: 5-hour + weekly windows. Higher Pro tiers are weekly-only.
-- Gemini CLI: daily request caps by sign-in tier (see above).
+- Google AI Pro: Antigravity (agy) — compute-based quota, refreshes every 5 hours up to a weekly limit; Gemini CLI stopped serving AI Pro personal logins on 2026-06-18 (see above).
 
 ## License
 

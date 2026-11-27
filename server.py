@@ -103,7 +103,9 @@ def cost_gemini(model, inp_incl_cached, out, cached):
     return (uncached * pi + cached * pcached + out * po) / 1_000_000.0
 
 def parse_gemini_file(path, home_label, project_label):
-    """Gemini CLI chat file: one JSON doc; 'gemini' messages carry tokens."""
+    """Legacy Gemini CLI chat file: one JSON doc; 'gemini' messages carry tokens.
+    These logs are the API-key/enterprise Gemini CLI track only — AI Pro
+    personal coding moved to Antigravity (agy) on 2026-06-18."""
     events = []
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
@@ -335,7 +337,7 @@ def collect():
                 for proj_dir in sorted(glob.glob(os.path.join(home, "tmp", "*"))):
                     if not os.path.isdir(proj_dir):
                         continue
-                    project = "gemini-cli " + os.path.basename(proj_dir)[:6]
+                    project = "gemini-cli-legacy " + os.path.basename(proj_dir)[:6]
                     for fp in glob.glob(os.path.join(proj_dir, "chats", "*.json")):
                         ev, _ = _cached(fp, lambda p, h=label, pr=project: parse_gemini_file(p, h, pr))
                         all_events.extend(ev)
@@ -434,7 +436,7 @@ DEFAULT_ACCOUNTS = [
      "weekly_reset": "", "note": "For multi-account setups that share one ~/.codex (e.g. proxy rotation): usage is split per account by the weekly-reset fingerprint, not by directory"},
     {"id": "google-ai-pro", "provider": "gemini", "label": "gemini", "name": "Google AI Pro",
      "plan": "AI Pro", "monthly_usd": 19.99, "profile_dir": "~/.gemini",
-     "weekly_reset": "", "note": "Gemini CLI daily request cap 1,500 on AI Pro; only Gemini CLI sessions are logged locally"},
+     "weekly_reset": "", "note": "Coding on AI Pro is Antigravity (agy CLI + IDE) since 2026-06-18; Gemini CLI no longer serves AI Pro/Ultra personal logins. Antigravity quota is compute-based (refreshes every 5h up to a weekly limit) and is not written to local logs — entitlement only, not measurable locally"},
 ]
 
 def get_accounts(homes_info):
@@ -673,17 +675,36 @@ def summarize(days=30):
                 card["claude_rate_limits"] = {"ts": raw.get("ts"),
                                               "five_hour": _w(raw.get("five_hour")),
                                               "seven_day": _w(raw.get("seven_day"))}
-        # Gemini: quota is a daily REQUEST cap (no % is ever written locally).
+        # Google AI Pro coding = Antigravity (agy CLI + IDE) since 2026-06-18.
+        # Gemini CLI stopped serving AI Pro/Ultra/free personal logins on that
+        # date; it remains only for Code Assist Standard/Enterprise licences
+        # and paid API keys. Antigravity quota is compute-based (refreshes
+        # every 5h up to a weekly limit) — Google publishes no daily request
+        # cap and Antigravity writes no usable usage log locally, so this
+        # card is entitlement-only. Any ~/.gemini/tmp logs are LEGACY Gemini
+        # CLI sessions (API-key/enterprise track), not AI Pro agy usage.
         card["gemini_quota"] = None
+        card["antigravity"] = None
         if h["provider"] == "gemini":
-            plan = (reg.get("plan") or "")
-            cap = 2000 if "Ultra" in plan else 1500 if "Pro" in plan else 1000
             today_local = now.astimezone().date()
-            card["gemini_quota"] = {
-                "daily_cap": cap,
-                "today_requests": sum(1 for e in evs if e["ts"].astimezone().date() == today_local),
-                "sessions_total": len({e["session"] for e in evs}),
+            legacy = {
+                "legacy_gemini_cli_requests_today": sum(1 for e in evs if e["ts"].astimezone().date() == today_local),
+                "legacy_gemini_cli_sessions_total": len({e["session"] for e in evs}),
             }
+            card["antigravity"] = {
+                "tool": "Antigravity (agy CLI + IDE)",
+                "serves_ai_pro": True,
+                "gemini_cli_serves_ai_pro": False,
+                "gemini_cli_cutoff": "2026-06-18",
+                "quota_model": "compute-based",
+                "refresh": "every 5 hours",
+                "weekly_limit": True,
+                "daily_cap": None,
+                "measurable_locally": False,
+                **legacy,
+            }
+            # Back-compat alias: same object, no daily_cap semantics.
+            card["gemini_quota"] = card["antigravity"]
         # Claude's weekly reset is a fixed weekday+time per account. Sources,
         # in order: a /usage snapshot's reset date (projected forward), or a
         # weekday+time the user set once on the card (data/weekly_resets.json).
@@ -728,7 +749,7 @@ def summarize(days=30):
             "by_model_5h": [], "by_model_range": [], "daily_7d": [],
             "current_block": None, "last_activity": mu.get("ts"),
             "codex_rate_limits": None, "latest_snapshot": None,
-            "claude_rate_limits": None, "gemini_quota": None,
+            "claude_rate_limits": None, "gemini_quota": None, "antigravity": None,
             "clusters": [], "clusters_history": None,
             "next_weekly_reset": mu.get("weekly_reset"),
             "muse_usage": {"used_pct": mu.get("used_pct"),

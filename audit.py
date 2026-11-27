@@ -193,9 +193,11 @@ try:
     gem = [c for c in d["accounts"] if c["provider"] == "gemini"]
     check("gemini card exists", len(gem) == 1, [c["label"] for c in d["accounts"]])
     if gem:
-        gq = gem[0].get("gemini_quota") or {}
-        check("gemini AI Pro daily cap 1500", gq.get("daily_cap") == 1500, gq)
-        check("gemini today requests counted from logs", gq.get("today_requests") == 2, gq)
+        gq = gem[0].get("antigravity") or {}
+        check("antigravity is the AI Pro coding tool", gq.get("serves_ai_pro") is True and "agy" in (gq.get("tool") or ""), gq)
+        check("gemini CLI does NOT serve AI Pro (cutoff 2026-06-18)", gq.get("gemini_cli_serves_ai_pro") is False and gq.get("gemini_cli_cutoff") == "2026-06-18", gq)
+        check("antigravity has no daily cap, not measurable locally", gq.get("daily_cap") is None and gq.get("measurable_locally") is False, gq)
+        check("legacy gemini CLI requests counted from logs", gq.get("legacy_gemini_cli_requests_today") == 2, gq)
         gbm = {m["model"]: m for m in gem[0].get("by_model_range", [])}
         check("gemini tokens parsed (2 x 1250)", (gbm.get("gemini-3-pro") or {}).get("tokens") == 2500, gbm)
     check("subscription total includes AI Pro 19.99", abs(d["monthly_subscription_total"] - 79.99) < 0.01,

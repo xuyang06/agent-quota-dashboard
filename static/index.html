@@ -130,12 +130,13 @@ en:{meta:(n,c,src)=>`Last scan ${n} · ${c} usage events parsed · sources: ${sr
  hRules:'📖 Quota rules cheat sheet (checked Nov 2026)',
  rules:`<p><b>Claude (Pro / Max)</b>: two windows run at once — ① a 5-hour session window starting at the window's first message, fully resetting 5 hours later; ② a weekly window resetting at a fixed weekday+time per account. Web/desktop/mobile + Claude Code share one pool. Pro = 1×, Max = 5× Pro. Check via <code>/usage</code> in Claude Code or claude.ai → Settings → Usage. Anthropic does not expose the % locally — that is why this dashboard cannot auto-read it.</p>
  <p><b>Codex (ChatGPT Plus / Pro)</b>: Plus has both a 5-hour and a weekly window (message counts float by model, e.g. Sol ≈ 17–180 local messages / 5h); Pro currently has no 5-hour window, weekly only. Check via <code>/status</code> in the Codex CLI or chatgpt.com/codex/settings/usage. This dashboard auto-reads the latest rate_limits from rollout logs.</p>
+ <p><b>Google AI Pro</b>: coding is <b>Antigravity (agy CLI + IDE)</b>, not Gemini CLI. Since 2026-06-18 Gemini CLI and the Code Assist IDE extensions no longer serve free / AI Pro / Ultra personal logins; Gemini CLI remains only for Code Assist Standard/Enterprise licences and paid API keys. Antigravity quota is compute-based — it refreshes every 5 hours up to a weekly limit, with no published daily request cap (the old 1,500/day figure was the pre-cutoff Gemini CLI cap). Antigravity usage is not written to local logs, so this dashboard shows entitlement only for Google.</p>
  <p><b>Rotation tip</b>: spend the account with the higher weekly % / earlier reset on big tasks first, and save the late-reset account's weekly quota for the second half of the week; when a 5h window fills, switch accounts and let the countdown refill it.</p>`,
  used:'used',resetIn:'reset',fromLog:'log snapshot at ',plan:'plan',fromSnap:'manual snapshot at ',
  official5h:'5-hour window (official)',officialWk:'Weekly window (official)',snap5h:'5-hour window (snapshot)',snapWk:'Weekly window (snapshot)',
  live5h:'5-hour window (official · live)',liveWk:'Weekly window (official · live)',liveFrom:'live via statusLine hook · updated ',
  scopeNote:'Official = whole account, all apps & devices, model-weighted · Local = Claude Code logs on this Mac, raw tokens — different measures, they will not match.',
- gemDaily:'Gemini CLI daily requests',gemCap:'AI Pro cap',museWk:'Weekly limit (official)',museFrom:'reported by Muse on request · ',gemScope:'Only Gemini CLI sessions are logged locally. Gemini app and Antigravity usage are not written to local logs.',gemNone:'No Gemini CLI sessions logged on this Mac yet.',
+ agyTool:'Coding tool on AI Pro',agyQuota:'Antigravity quota',agyQuotaVal:'compute-based · refreshes every 5 hours, up to a weekly limit · no daily request cap',agyScope:'Since 2026-06-18 Gemini CLI no longer serves AI Pro/Ultra personal logins — coding is Antigravity (agy CLI + IDE). Antigravity usage is not written to local logs, so this card is entitlement-only.',agyLegacy:(n,t)=>`Legacy Gemini CLI logs only (API-key/enterprise track, not AI Pro agy usage): ${t} request(s) today · ${n} session(s) total.`,museWk:'Weekly limit (official)',museFrom:'reported by Muse on request · ',
  officialSplit:'Official % is split per account below (the whole-dir latest snapshot does not represent a single account).',
  local5h:'5-hour window (local logs)',localWk:'Weekly window (local logs)',blockTokens:'tokens in current block',wkTokens:'tokens in last 7 days',
  noWeeklyReset:'not set yet — set it once below (your /usage screen shows it, e.g. "Resets Sun 9:00 PM")',
@@ -175,12 +176,13 @@ zh:{meta:(n,c,src)=>`最后扫描 ${n} · 共解析 ${c} 条用量事件 · 数�
  hRules:'📖 额度规则速查（2026-11 核对）',
  rules:`<p><b>Claude（Pro / Max）</b>：两个同时生效的窗 —— ① 5 小时 session 窗：从本窗第一条消息起算，满 5 小时整窗 reset；② 周窗：账号固定的星期+时间 reset。网页/桌面/手机 + Claude Code 共用同一池。Pro = 1×，Max = 5× Pro。查：Claude Code 里 <code>/usage</code> 或 claude.ai → Settings → Usage。官方 % 不落本地日志，所以本程序读不到，只能靠快照录入。</p>
  <p><b>Codex（ChatGPT Plus / Pro）</b>：Plus 同时有 5 小时窗 + 周窗（消息量按模型浮动，如 Sol 约 17–180 条本地消息 / 5h）；Pro 目前无 5 小时窗、只看周窗。查：Codex CLI 里 <code>/status</code> 或 chatgpt.com/codex/settings/usage。本程序能从 rollout 日志自动读最近一次 rate_limits。</p>
+ <p><b>Google AI Pro</b>：写 code 走 <b>Antigravity（agy CLI + IDE）</b>，不是 Gemini CLI。2026-06-18 起 Gemini CLI 与 Code Assist IDE 插件已停止为免费 / AI Pro / Ultra 个人登录提供服务；Gemini CLI 只剩 Code Assist Standard/Enterprise 企业许可和付费 API Key 两条路。Antigravity 额度是算力制——每 5 小时刷新一轮、直到撞周上限，没有官方每日请求上限（旧的 1,500/天是切断前 Gemini CLI 的口径）。Antigravity 用量不落本地日志，本面板对 Google 只能显示权益、不能计量。</p>
  <p><b>轮换建议</b>：先用「周 % 更高 / reset 更早」的号跑大任务，把 reset 晚的号的周额度留到后半周；5h 窗满了先切另一个号，等倒计时结束自动回满。</p>`,
  used:'已用',resetIn:'reset',fromLog:'日志快照于 ',plan:'plan',fromSnap:'手动快照于 ',
  official5h:'5 小时窗（官方）',officialWk:'周窗（官方）',snap5h:'5 小时窗（快照）',snapWk:'周窗（快照）',
  live5h:'5 小时窗（官方 · 实时）',liveWk:'周窗（官方 · 实时）',liveFrom:'statusLine 实时 · 更新于 ',
  scopeNote:'官方 = 全账号（所有 App 与设备）、按模型加权 · 本地 = 这台 Mac 的 Claude Code 日志、原始 tokens — 口径不同，对不上是正常的。',
- gemDaily:'Gemini CLI 今日请求',gemCap:'AI Pro 上限',museWk:'周限额（官方）',museFrom:'由 Muse 应要求回报 · ',gemScope:'本地只有 Gemini CLI 会话有日志；Gemini App 和 Antigravity 的用量不落本地日志。',gemNone:'这台 Mac 上还没有 Gemini CLI 会话日志。',
+ agyTool:'AI Pro 写 code 的工具',agyQuota:'Antigravity 额度',agyQuotaVal:'算力制 · 每 5 小时刷新一轮、直到撞周上限 · 没有每日请求上限',agyScope:'2026-06-18 起 Gemini CLI 已停止为 AI Pro/Ultra 个人登录提供服务——写 code 走 Antigravity（agy CLI + IDE）。Antigravity 用量不落本地日志，所以这张卡只显示权益、无法本地计量。',agyLegacy:(n,t)=>`下方 token 仅来自旧 Gemini CLI 日志（API-key/企业版通道，不是 AI Pro 的 agy 用量）：今日 ${t} 次请求 · 共 ${n} 个 session。`,museWk:'周限额（官方）',museFrom:'由 Muse 应要求回报 · ',
  officialSplit:'官方 % 按账号拆分见下方（整目录最近一次快照不代表单个号）。',
  local5h:'5 小时窗（本地日志）',localWk:'周窗（本地日志）',blockTokens:'当前 block tokens',wkTokens:'近 7 天 tokens',
  noWeeklyReset:'还没设置 — 在下面设置一次即可（/usage 界面上有，如 "Resets Sun 9:00 PM"）',
@@ -360,11 +362,14 @@ function bindClusterLabels(){
   });
 }
 function geminiHtml(c){
-  if(c.provider!=='gemini'||!c.gemini_quota)return'';
-  const T=t(), g=c.gemini_quota, pct=Math.min(100,Math.round(g.today_requests/g.daily_cap*100));
-  let h=`<div class="row small"><span>${T.gemDaily}</span><span><b>${fmtN(g.today_requests)}</b> / ${fmtN(g.daily_cap)} · ${T.gemCap}</span></div>${bar(pct)}`;
-  if(!g.sessions_total)h+=`<div class="mut small">${T.gemNone}</div>`;
-  h+=`<div class="mut small">${T.gemScope}</div>`;
+  if(c.provider!=='gemini')return'';
+  const T=t(), a=c.antigravity||c.gemini_quota;
+  if(!a)return'';
+  let h=`<div class="row small"><span>${T.agyTool}</span><span><b>Antigravity (agy)</b></span></div>`;
+  h+=`<div class="row small"><span>${T.agyQuota}</span><span>${T.agyQuotaVal}</span></div>`;
+  h+=`<div class="mut small">${T.agyScope}</div>`;
+  const n=a.legacy_gemini_cli_sessions_total||0, td=a.legacy_gemini_cli_requests_today||0;
+  if(n)h+=`<div class="mut small">${T.agyLegacy(n,td)}</div>`;
   return h;
 }
 function modelRows(c){
@@ -389,7 +394,7 @@ function renderCards(){
     qhtml+=modelRows(c);
     const b=c.current_block;
     return `<div class="card">
-      <div class="row"><b>${c.name||c.label}</b><span class="pill ${c.provider}">${{claude:'Claude Code',codex:'Codex',gemini:'Gemini CLI',muse:'Muse'}[c.provider]||c.provider} · ${c.plan||''}</span></div>
+      <div class="row"><b>${c.name||c.label}</b><span class="pill ${c.provider}">${{claude:'Claude Code',codex:'Codex',gemini:'Antigravity (agy)',muse:'Muse'}[c.provider]||c.provider} · ${c.plan||''}</span></div>
       <div class="mut small">${c.profile_dir||''} · ${T.monthly} ${fmt$(c.monthly_usd)} · ${T.lastActive} ${fmtT(c.last_activity)}</div>
       <div style="margin-top:8px">${qhtml}</div>
       ${c.provider==='muse'?'':`<div class="small" style="margin-top:8px">
@@ -407,7 +412,7 @@ function renderChart(){
   let rects=s.map((d,i)=>{const hc=d.claude/max*(H-24), hx=d.codex/max*(H-24), hg=(d.gemini||0)/max*(H-24);
     return `<rect x="${i*bw+2}" y="${H-20-hc}" width="${bw-4}" height="${hc}" fill="#7c9cff"><title>${d.date} Claude ${fmtN(d.claude)}</title></rect>
             <rect x="${i*bw+2}" y="${H-20-hc-hx}" width="${bw-4}" height="${hx}" fill="#ffb86b"><title>${d.date} Codex ${fmtN(d.codex)}</title></rect>
-            <rect x="${i*bw+2}" y="${H-20-hc-hx-hg}" width="${bw-4}" height="${hg}" fill="#7ddba3"><title>${d.date} Gemini ${fmtN(d.gemini||0)}</title></rect>
+            <rect x="${i*bw+2}" y="${H-20-hc-hx-hg}" width="${bw-4}" height="${hg}" fill="#7ddba3"><title>${d.date} Gemini legacy CLI ${fmtN(d.gemini||0)}</title></rect>
             <text x="${i*bw+bw/2}" y="${H-4}" fill="#9aa3b2" font-size="9" text-anchor="middle">${d.date.slice(5)}</text>`;}).join('');
   document.getElementById('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%">${rects}</svg>`;
 }
