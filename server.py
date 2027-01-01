@@ -791,7 +791,21 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
+    def _same_origin(self):
+        # Only this page may use the API. Any website the user visits can send
+        # a "simple" POST here (no CORS preflight), and DNS rebinding can read
+        # /api/* under a foreign Host name, so check Host and, when present,
+        # Origin against the local addresses this server listens on.
+        allowed = {"127.0.0.1:%d" % PORT, "localhost:%d" % PORT}
+        if (self.headers.get("Host") or "").lower() not in allowed:
+            return False
+        origin = self.headers.get("Origin")
+        return origin is None or origin.lower() in {"http://" + h for h in allowed}
+
     def do_GET(self):
+        if not self._same_origin():
+            self._json({"error": "forbidden"}, 403)
+            return
         u = urlparse(self.path)
         if u.path == "/api/summary":
             try:
@@ -836,6 +850,9 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": "not found"}, 404)
 
     def do_POST(self):
+        if not self._same_origin():
+            self._json({"error": "forbidden"}, 403)
+            return
         u = urlparse(self.path)
         data = self._read_body()
         if u.path == "/api/snapshots":

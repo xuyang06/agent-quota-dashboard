@@ -3,7 +3,7 @@
 usage pattern: 2 Codex accounts behind multi-auth, an idle gap that
 re-anchored both weekly windows (old epoch must NOT show as extra accounts),
 second-level jitter on resets_at, Claude logs + one /usage snapshot."""
-import json, os, subprocess, sys, time, urllib.request, datetime, signal
+import json, os, subprocess, sys, time, urllib.request, urllib.error, datetime, signal
 
 SRC_APP = os.path.dirname(os.path.abspath(__file__))
 ROOT = "/tmp/aqd_audit"
@@ -216,6 +216,23 @@ try:
           (d90.get("range_days"), len(d90["daily_series"])))
     check("default stays 30d", d.get("range_days") == 30 and len(d["daily_series"]) == 30,
           (d.get("range_days"), len(d["daily_series"])))
+
+    # other websites and DNS-rebound host names must not reach the API
+    def status(req):
+        try:
+            return urllib.request.urlopen(req).status
+        except urllib.error.HTTPError as ex:
+            return ex.code
+    before = json.dumps(json.load(urllib.request.urlopen(BASE + "/api/summary"))["registry"])
+    cross = urllib.request.Request(BASE + "/api/accounts", data=b'{"accounts":[{"label":"x"}]}',
+                                   headers={"Origin": "https://evil.example", "Content-Type": "text/plain"})
+    check("cross-site POST rejected", status(cross) == 403)
+    after = json.dumps(json.load(urllib.request.urlopen(BASE + "/api/summary"))["registry"])
+    check("cross-site POST changed nothing", before == after)
+    check("foreign Host rejected", status(urllib.request.Request(BASE + "/api/summary",
+                                           headers={"Host": "evil.example:" + PORT})) == 403)
+    check("same-origin POST still allowed", status(urllib.request.Request(BASE + "/api/rescan", data=b"",
+                                           headers={"Origin": BASE})) == 200)
 finally:
     proc.send_signal(signal.SIGTERM)
     out = proc.communicate(timeout=5)[0]
